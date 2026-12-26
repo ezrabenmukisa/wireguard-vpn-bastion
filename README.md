@@ -7,7 +7,7 @@ In this lab, I built an internal-only web portal on an Ubuntu server (`192.168.1
 
 ## Lab Architecture & Environment
 
-![Architecture Diagram](architecture/wireguard-bastion-topology.png)
+![Architecture Diagram](architecture/topology.png)
 
 - **Ubuntu Server (VPN Gateway & Internal App):**
   - Physical interface `eth0` (`192.168.139.38`): Listens only for encrypted WireGuard traffic on `UDP 51820`.
