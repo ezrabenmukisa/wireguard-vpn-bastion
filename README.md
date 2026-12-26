@@ -1,50 +1,56 @@
 # Encrypted Remote Access VPN & Hardened Linux Bastion
 
 ## Problem Statement
-Exposing internal administrative portals, dashboards, or databases directly to the public internet invites continuous port scanning, credential stuffing, and service exploitation. Furthermore, unencrypted remote access leaks sensitive session data across untrusted networks. This project implements a zero-exposure internal web application protected behind a split-tunnel **WireGuard** VPN bastion on Ubuntu Linux, enforcing strict asymmetric key hygiene and firewall interface segmentation.
+When a company puts an internal dashboard or database directly on the public internet, attackers immediately find it with port scanners and bombard it with login attacks. On the other hand, letting remote workers connect over unencrypted links exposes sensitive data on untrusted networks.
+
+In this lab, I built an internal-only web portal on an Ubuntu server (`192.168.139.38`) and hid it behind a **WireGuard VPN**. Without the VPN tunnel active, the web portal is completely unreachable and invisible to external scans. Once an authorized peer (`kali`) connects over WireGuard, its traffic travels inside an encrypted UDP tunnel (`10.200.200.0/24`) and reaches the internal web app safely.
 
 ## Lab Architecture & Environment
 
-![Architecture Diagram](architecture/topology.png)
+![Architecture Diagram](architecture/wireguard-bastion-topology.png)
 
-- **VPN Bastion Server (`ubuntu`):** `eth0` (`192.168.139.38`) | Virtual VPN interface `wg0` (`10.200.200.1/24`, UDP `51820`) hosting an internal-only `nginx` portal bound strictly to `10.200.200.1:8080`.
-- **Remote Peer / External Probe (`kali`):** `eth0` (`192.168.139.226`) | Virtual VPN interface `wg0` (`10.200.200.2/24`) testing external port isolation before tunnel activation and encrypted access after tunnel handshake.
-- **Monitoring & Design (`macOS`):** Wireshark (dual-interface packet inspection), `tcpdump`, `journalctl` privilege auditing, and Cisco Packet Tracer.
+- **Ubuntu Server (VPN Gateway & Internal App):**
+  - Physical interface `eth0` (`192.168.139.38`): Listens only for encrypted WireGuard traffic on `UDP 51820`.
+  - Virtual VPN interface `wg0` (`10.200.200.1`): Hosts an internal-only `nginx` dashboard on port `8080`.
+- **Kali Linux (External Attacker → Authorized Remote Peer):**
+  - Physical interface `eth0` (`192.168.139.226`): Used first to test external port scans before connecting to the VPN.
+  - Virtual VPN interface `wg0` (`10.200.200.2`): Used after authenticating to reach `http://10.200.200.1:8080`.
+- **macOS Host (Monitoring & Design):** Wireshark for packet inspection, `tcpdump`, `journalctl` for privilege logs, and Cisco Packet Tracer for the network diagram.
 
-## Security Controls Implemented
-1. **Zero-Trust Key Generation Hygiene:**
-   - Each endpoint generated its Curve25519 key pair locally (`wg genkey`), ensuring private keys never leave their host machine and only public keys are exchanged between peers.
-2. **Service Binding & Interface-Based Firewall Segmentation (`nginx` + `ufw`):**
-   - Configured `nginx` to listen exclusively on `10.200.200.1:8080` rather than `0.0.0.0`, eliminating external listener exposure.
-   - Configured `ufw` to permit inbound WireGuard handshakes (`51820/udp`) while allowing TCP `8080` **only** on the decrypted `wg0` virtual interface (`allow in on wg0 to any port 8080`).
-3. **Split-Tunnel Layer 3 Encapsulation (`WireGuard`):**
-   - Configured `AllowedIPs = 10.200.200.0/24` on the client peer so internal corporate subnet traffic is encapsulated inside encrypted UDP packets while general traffic remains isolated.
-4. **Host Privilege Auditing (`journalctl`):**
-   - Captured structured administrative privilege-escalation logs (`_COMM=sudo`) to maintain accountability on the bastion host.
+## What I Built & Configured
+1. **Local Key Generation (No Shared Private Keys):**
+   - Ubuntu and Kali each generated their own private and public keys locally (`wg genkey`). Private keys never left their machines—only public keys were exchanged.
+2. **Internal-Only Web Service (`nginx`) & Interface Firewall (`ufw`):**
+   - Configured `nginx` to listen **only** on the private VPN IP (`10.200.200.1:8080`), not on the external Ethernet IP (`192.168.139.38`).
+   - Configured `ufw` to open `UDP 51820` for WireGuard handshakes while restricting `TCP 8080` strictly to traffic coming through the `wg0` interface.
+3. **Split-Tunnel Routing (`WireGuard`):**
+   - Set `AllowedIPs = 10.200.200.0/24` on Kali so only traffic meant for the private VPN subnet enters the encrypted tunnel, leaving regular traffic untouched.
+4. **Privilege Action Logging (`journalctl`):**
+   - Exported `sudo` execution logs on Ubuntu to keep a clear audit trail of administrative changes on the bastion host.
 
-## Measurable Results (Before vs. After VPN Tunnel)
+## Test Results: External View vs. VPN Tunnel View
 
-| Verification Metric | Without VPN Tunnel (External View) | With Active WireGuard Tunnel (`wg0`) | Verification Method |
+| Test Scenario | External Attacker (No VPN) | Authorized Peer (With WireGuard VPN) | How It Was Verified |
 | :--- | :--- | :--- | :--- |
-| **Port `8080` Reachability** | `8080/tcp filtered` (`curl` timeout) | `HTTP/1.1 200 OK` (`10.200.200.1:8080`) | `nmap -p 8080` & `curl` |
-| **Physical Wire (`eth0`) Visibility** | N/A | Encrypted `WireGuard` UDP `51820` only | `tcpdump -i eth0` & Wireshark |
-| **Virtual Tunnel (`wg0`) Visibility** | Interface inactive | Decrypted inner HTTP/TCP (`10.200.200.2 → .1`) | `tcpdump -i wg0` & Wireshark |
-| **Key Exchange Model** | N/A | Local private keys; public-key-only peer auth | `wg show` & sanitized configs |
+| **Access to Web Portal (`Port 8080`)** | **Blocked / Filtered** (`curl` times out) | **Allowed** (`HTTP/1.1 200 OK` on `10.200.200.1:8080`) | `nmap -p 8080` & `curl` |
+| **What Appears on Physical Wire (`eth0`)** | Dropped `SYN` probes to port `8080` | Encrypted `WireGuard` UDP packets on port `51820` | `tcpdump -i eth0` & Wireshark |
+| **What Appears Inside Tunnel (`wg0`)** | Tunnel does not exist | Plaintext TCP handshake & HTTP `GET /` request | `tcpdump -i wg0` & Wireshark |
+| **Peer Authentication** | Rejected (no valid cryptographic key) | Verified via Curve25519 public key handshake | `wg show` |
 
-### Packet-Level Verification (Wireshark)
+## Packet-Level Verification (Wireshark)
 
-#### 1. Outer Physical Interface (`eth0`) — Encrypted WireGuard UDP Encapsulation
+### 1. Outer Physical Interface (`eth0`) — Encrypted WireGuard Traffic
 ![Wireshark Encrypted Outer](screenshots/01-wireshark-eth0-encrypted.png)
-*On `eth0` (`192.168.139.226` ↔ `192.168.139.38:51820`), all inner IP headers and HTTP payloads are encapsulated inside encrypted WireGuard UDP transport frames.*
+*Capturing on `eth0` (`192.168.139.226` ↔ `192.168.139.38:51820`) shows that an eavesdropper on the physical network sees only encrypted WireGuard UDP packets—the inner IP addresses and HTTP page contents are completely hidden.*
 
-#### 2. Inner Virtual Interface (`wg0`) — Decrypted Internal Portal Session
+### 2. Inner Virtual Interface (`wg0`) — Decrypted Internal Session
 ![Wireshark Decrypted Inner](screenshots/02-wireshark-wg0-decrypted.png)
-*Inside `wg0` (`10.200.200.2` ↔ `10.200.200.1:8080`), the decrypted inner packet stream completes a standard TCP 3-way handshake and serves the restricted internal web application.*
+*Capturing on `wg0` (`10.200.200.2` ↔ `10.200.200.1:8080`) shows the decrypted traffic inside the tunnel: a standard TCP 3-way handshake followed by the HTTP request to the internal dashboard.*
 
 ## Repository Structure
-- `architecture/` — Cisco Packet Tracer topology (`.pkt`) and exported architecture diagram (`.png`).
-- `screenshots/` — Dual-interface Wireshark captures contrasting encrypted `eth0` traffic with decrypted `wg0` traffic.
-- `configs/` — Redacted `wg0` server configuration, `ufw` interface rules, and internal `nginx` server block.
-- `audit-logs/` — External blocked baseline logs, split-tunnel routing tables, `wg show` handshake output, and `sudo` audit trails.
-- `pcaps/` — Synchronized `tcpdump` captures from `eth0` and `wg0`.
-- `scripts/` — Automated bastion provisioning script (`setup-vpn-bastion.sh`).
+- `architecture/` - Cisco Packet Tracer topology (`.pkt`) and exported diagram (`.png`).
+- `screenshots/` - Wireshark captures comparing encrypted `eth0` packets with decrypted `wg0` packets.
+- `configs/` - Sanitized `wg0` server config, `ufw` firewall rules, and internal `nginx` site config.
+- `audit-logs/` - External scan outputs, split-tunnel routing table, `wg show` output, and `sudo` logs.
+- `pcaps/` - Raw `tcpdump` captures from `eth0` and `wg0`.
+- `scripts/` - Setup script (`setup-vpn-bastion.sh`) to automate the Ubuntu bastion configuration.
