@@ -1,0 +1,30 @@
+=== KALI ROUTING TABLE (SPLIT TUNNEL VIA wg0) ===
+default via 192.168.139.1 dev eth0 
+10.200.200.0/24 dev wg0 proto kernel scope link src 10.200.200.2 
+192.168.139.0/24 dev eth0 proto kernel scope link src 192.168.139.226 
+
+=== WIREGUARD ACTIVE TUNNEL STATUS ===
+interface: wg0
+  public key: FLSgtEFq2liYyPwglI/bc3NAxcyXDF6A2hid7+hpPDA=
+  private key: (hidden)
+  listening port: 53920
+
+peer: M4O2yekHdq6lJgk7d6XvcdgHvK67C99me1LVXAEjIE8=
+  endpoint: 192.168.139.38:51820
+  allowed ips: 10.200.200.0/24
+  latest handshake: Now
+  transfer: 92 B received, 180 B sent
+  persistent keepalive: every 25 seconds
+
+=== INTERNAL PORTAL ACCESS VIA ENCRYPTED TUNNEL (http://10.200.200.1:8080) ===
+HTTP/1.1 200 OK
+Server: nginx/1.28.3 (Ubuntu)
+Date: Sat, 26 Dec 2026 07:20:10 GMT
+Content-Type: text/html
+Content-Length: 72
+Last-Modified: Sat, 26 Dec 2026 07:03:59 GMT
+Connection: keep-alive
+ETag: "6b2f66df-48"
+Accept-Ranges: bytes
+
+<h1>CONFIDENTIAL: Internal Engineering Dashboard (VPN Access Only)</h1>

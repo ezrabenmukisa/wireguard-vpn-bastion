@@ -1,0 +1,13 @@
+Status: active
+
+     To                         Action      From
+     --                         ------      ----
+[ 1] 80/tcp                     ALLOW IN    Anywhere                   # Allow Public DMZ HTTP
+[ 2] 22/tcp                     LIMIT IN    Anywhere                   # Rate-Limit Admin SSH
+[ 3] 51820/udp                  ALLOW IN    Anywhere                   # Allow WireGuard VPN Tunnel
+[ 4] 8080/tcp on wg0            ALLOW IN    Anywhere                   # Allow Internal Portal via VPN only
+[ 5] 80/tcp (v6)                ALLOW IN    Anywhere (v6)              # Allow Public DMZ HTTP
+[ 6] 22/tcp (v6)                LIMIT IN    Anywhere (v6)              # Rate-Limit Admin SSH
+[ 7] 51820/udp (v6)             ALLOW IN    Anywhere (v6)              # Allow WireGuard VPN Tunnel
+[ 8] 8080/tcp (v6) on wg0       ALLOW IN    Anywhere (v6)              # Allow Internal Portal via VPN only
+
