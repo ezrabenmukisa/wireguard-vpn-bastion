@@ -1,4 +1,4 @@
-# Encrypted Remote Access VPN & Hardened Linux Bastion Lab
+# Encrypted Remote Access VPN & Hardened Linux Bastion
 
 ## Problem Statement
 Exposing internal administrative portals, dashboards, or databases directly to the public internet invites continuous port scanning, credential stuffing, and service exploitation. Furthermore, unencrypted remote access leaks sensitive session data across untrusted networks. This project implements a zero-exposure internal web application protected behind a split-tunnel **WireGuard** VPN bastion on Ubuntu Linux, enforcing strict asymmetric key hygiene and firewall interface segmentation.
